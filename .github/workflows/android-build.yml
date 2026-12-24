@@ -31,6 +31,8 @@ jobs:
           if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_BUILD_TOOLS/aapt2" ]]; then
             sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           fi
+          javac -encoding UTF-8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d /tmp/training-test app/src/main/java/com/kiara/trainingbeat/{Models,TimerCore}.java tests/ModelsStagesTest.java
+          java -cp "/tmp/training-test:$ANDROID_HOME/platforms/android-35/android.jar" com.kiara.trainingbeat.ModelsStagesTest
           scripts/build-unsigned.sh
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging build/aligned.apk | head -15
           mkdir -p unsigned-release

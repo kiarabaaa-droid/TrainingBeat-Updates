@@ -5,6 +5,7 @@ import org.json.*;
 import java.util.*;
 
 final class Models {
+ static final int PREPARE_SECONDS=10;
  static final class Move {
   String id=UUID.randomUUID().toString(),name="动作",note="",image="";
   int seconds=30, bpm=60, rest=10;
@@ -23,10 +24,11 @@ final class Models {
   long seconds(){long s=0;for(Move m:moves)s+=m.seconds+m.rest;return s*rounds-(moves.isEmpty()?0:moves.get(moves.size()-1).rest);}
  }
  static final class Stage {
-  final String name,note,image; final int seconds,bpm,round,move; final boolean rest,photo;
-  Stage(Move m,int round,int move,boolean rest){this.round=round;this.move=move;this.rest=rest;name=rest?"休息":m.name; note=rest?"放松，准备下一项":m.note;image=rest?"":m.image;seconds=rest?m.rest:m.seconds;bpm=rest?0:m.bpm;photo=!rest&&m.photo;}
+  final String name,note,image; final int seconds,bpm,round,move; final boolean rest,photo,prepare;
+  Stage(Move m,int round,int move,boolean rest){this.round=round;this.move=move;this.rest=rest;this.prepare=false;name=rest?"休息":m.name; note=rest?"放松，准备下一项":m.note;image=rest?"":m.image;seconds=rest?m.rest:m.seconds;bpm=rest?0:m.bpm;photo=!rest&&m.photo;}
+  private Stage(){name="准备开始";note="调整站姿，准备第一个动作";image="";seconds=PREPARE_SECONDS;bpm=0;round=0;move=0;rest=false;photo=false;prepare=true;}
  }
- static ArrayList<Stage> stages(Plan p){ArrayList<Stage> result=new ArrayList<>();for(int r=0;r<p.rounds;r++)for(int m=0;m<p.moves.size();m++){Move a=p.moves.get(m);result.add(new Stage(a,r+1,m+1,false));if(a.rest>0 && !(r==p.rounds-1&&m==p.moves.size()-1))result.add(new Stage(a,r+1,m+1,true));}return result;}
+ static ArrayList<Stage> stages(Plan p){ArrayList<Stage> result=new ArrayList<>();if(!p.moves.isEmpty())result.add(new Stage());for(int r=0;r<p.rounds;r++)for(int m=0;m<p.moves.size();m++){Move a=p.moves.get(m);result.add(new Stage(a,r+1,m+1,false));if(a.rest>0 && !(r==p.rounds-1&&m==p.moves.size()-1))result.add(new Stage(a,r+1,m+1,true));}return result;}
  static int clamp(int x,int a,int b){return Math.min(b,Math.max(a,x));}
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("training",Context.MODE_PRIVATE);}
  static ArrayList<Plan> load(Context c){

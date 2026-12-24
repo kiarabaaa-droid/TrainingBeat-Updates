@@ -33,7 +33,7 @@ public class WorkoutService extends Service {
   if(core==null||core.finished){stopSelf();return START_NOT_STICKY;}
   if(PAUSE.equals(action)){if(core.paused){core.resume(now);if(!lock.isHeld())lock.acquire();nextBeat=now;}else{core.pause(now);if(lock.isHeld())lock.release();}lastNotified=-1;}
   else if(NEXT.equals(action)){core.skip(now);warned=false;nextBeat=now;cue();lastNotified=-1;}
-  else if(BACK.equals(action)){core.previous(now);warned=false;nextBeat=now;cue();lastNotified=-1;}
+  else if(BACK.equals(action)&&core.index>1){core.previous(now);warned=false;nextBeat=now;cue();lastNotified=-1;}
   else if(STOP.equals(action)){state=null;stopForeground(true);stopSelf();return START_NOT_STICKY;}
   update();return START_NOT_STICKY;
  }
