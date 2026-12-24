@@ -25,20 +25,19 @@ public class MainActivity extends Activity {
  static final int PICK=500, NOTIFY_PERMISSION=501; 
  ArrayList<Models.Plan> plans; Models.Plan selected; int page=0; boolean music=false;
  LinearLayout root,body,nav,workContent; ScrollView scroll; TextView timerText,subTimer,pauseButton; Ring ring; ClockFace clockFace;
- boolean fullClock=true, immersive=false; int workoutOrientation=ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+ boolean fullClock=true, immersive=false, workoutWindow=false, orientationLocked=false; int workoutOrientation=ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
  Handler ui=new Handler(Looper.getMainLooper()); int prevStage=-3; boolean prevPaused=false,prevFinish=false; boolean activePage=false;
  Models.Move editingMove; Models.Plan editingPlan; int editingIndex; TextView editPhotoLabel; ImageView editPreview; String pickedTemp="";
  MediaPlayer previewPlayer;
  AppUpdater updater;
  MaterialBrowser materialBrowser;
  final Runnable refresh=new Runnable(){public void run(){if(activePage||isInPictureInPictureMode())refreshWorkout();ui.postDelayed(this,100);}};
- @Override public void onCreate(Bundle saved){super.onCreate(saved);updater=new AppUpdater(this);materialBrowser=new MaterialBrowser(this);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);plans=Models.load(this);selectSaved();music=Models.prefs(this).getBoolean("music",false);if(WorkoutService.state!=null&&!WorkoutService.state.finished){page=2;if(saved!=null){fullClock=saved.getBoolean("fullClock",true);workoutOrientation=saved.getInt("workoutOrientation",ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);}}render();ui.post(refresh);}
+ @Override public void onCreate(Bundle saved){super.onCreate(saved);updater=new AppUpdater(this);materialBrowser=new MaterialBrowser(this);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);plans=Models.load(this);selectSaved();music=Models.prefs(this).getBoolean("music",false);if(WorkoutService.state!=null&&!WorkoutService.state.finished){page=2;}render();ui.post(refresh);}
  void selectSaved(){selected=null;String id=Models.prefs(this).getString("selected","");for(Models.Plan p:plans)if(p.id.equals(id))selected=p;if(selected==null&&!plans.isEmpty())selected=plans.get(0);}
  void persist(){Models.save(this,plans);Models.prefs(this).edit().putString("selected",selected==null?"":selected.id).apply();}
  @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);if(i.getBooleanExtra("training",false)){page=2;render();}}
- @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putBoolean("fullClock",fullClock);out.putInt("workoutOrientation",workoutOrientation);}
  @Override public void onConfigurationChanged(Configuration config){super.onConfigurationChanged(config);if(page==2||isInPictureInPictureMode())render();}
- @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)applyBars(immersive);}
+ @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&immersive&&workoutWindow)applyBars(true);}
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.resume();}
  @Override protected void onDestroy(){if(updater!=null)updater.destroy();if(materialBrowser!=null)materialBrowser.destroy();ui.removeCallbacksAndMessages(null);if(previewPlayer!=null)previewPlayer.release();super.onDestroy();}
  int dp(float x){return (int)(getResources().getDisplayMetrics().density*x+0.5f);}
@@ -62,11 +61,11 @@ public class MainActivity extends Activity {
   if(isInPictureInPictureMode()){renderPip();return;}
   WorkoutService.Snapshot snapshot=WorkoutService.state;
   boolean running=page==2&&snapshot!=null&&!snapshot.finished;
-  int orientation=running?workoutOrientation:ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
-  if(getRequestedOrientation()!=orientation)setRequestedOrientation(orientation);
-  applyWindow(running,running&&fullClock);
   timerText=null;subTimer=null;ring=null;clockFace=null;workContent=null;
-  if(running&&fullClock){renderClock(snapshot);return;}
+  if(running&&fullClock){
+   try{renderClock(snapshot);applyWindow(true,true);return;}
+   catch(RuntimeException|LinkageError failure){android.util.Log.w("TrainingBeat","Full clock unavailable, using normal workout",failure);fullClock=false;clockFace=null;toast("全屏模式暂不可用，继续普通计时");}
+  }
   root=vertical();root.setBackgroundColor(BG);root.setPadding(dp(18),dp(8),dp(18),dp(8));setContentView(root);
   LinearLayout top=horizontal();LinearLayout brand=vertical();add(brand,text("训练节拍",24,WHITE,true));add(brand,text("你的私人运动计时器",12,MUTED,false));weighted(top,brand,1);TextView badge=button("●  夜练",LIME,PANEL,()->setPage(0));top.addView(badge);add(root,top);gap(root,12);
   scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);body=vertical();body.setPadding(dp(1),0,dp(1),dp(14));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -75,6 +74,7 @@ public class MainActivity extends Activity {
   nav=horizontal();nav.setBackground(rounded(PANEL,20));nav.setPadding(dp(4),dp(4),dp(4),dp(4));
   String[] tabs={"首页","计划","训练","设置"};for(int i=0;i<tabs.length;i++){final int n=i;weighted(nav,button(tabs[i],i==page?BG:MUTED,i==page?LIME:PANEL,()->setPage(n)),1);}
   add(root,nav);
+  if(running)applyWindow(true,false);else leaveWorkoutWindow();
  }
  void home(){
   add(body,text("今晚，动一动。",32,WHITE,true));gap(body,4);desc(body,"按你的节奏，不打断正在看的剧。");gap(body,18);
@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
  }
  View thumbnail(String path,boolean photo,String fallback,int size){Bitmap b=photo?bitmap(path,size*3):null;if(b!=null){ImageView image=new ImageView(this);image.setImageBitmap(b);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setBackground(rounded(CARD,12));image.setClipToOutline(true);image.setContentDescription("动作照片");return image;}
   TextView v=text(fallback,22,LIME,true);v.setGravity(Gravity.CENTER);v.setBackground(rounded(CARD,12));return v;}
- Bitmap bitmap(String path,int max){if(path==null||path.isEmpty())return null;try{File f=new File(getFilesDir(),path);if(!f.exists())return null;BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(f.toString(),o);o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>max*2)o.inSampleSize*=2;o.inJustDecodeBounds=false;return BitmapFactory.decodeFile(f.toString(),o);}catch(Exception e){return null;}}
+ Bitmap bitmap(String path,int max){if(path==null||path.isEmpty())return null;try{File f=new File(getFilesDir(),path);if(!f.exists())return null;BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(f.toString(),o);o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>max*2)o.inSampleSize*=2;o.inJustDecodeBounds=false;return BitmapFactory.decodeFile(f.toString(),o);}catch(Exception|OutOfMemoryError e){return null;}}
  LinearLayout dialogLayout(){LinearLayout l=vertical();l.setPadding(dp(22),dp(8),dp(22),dp(14));return l;}
  EditText input(LinearLayout l,String label,String val,boolean number){add(l,text(label,13,MUTED,true));EditText e=new EditText(this);e.setTextColor(WHITE);e.setHintTextColor(MUTED);e.setTextSize(16);e.setBackground(border(PANEL,12,LINE));e.setPadding(dp(12),dp(10),dp(12),dp(10));e.setInputType(number?android.text.InputType.TYPE_CLASS_NUMBER:android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);e.setText(val);e.setSelectAllOnFocus(number);add(l,e);gap(l,10);return e;}
  int value(EditText e,int min,int max){try{int v=Integer.parseInt(e.getText().toString().trim());if(v<min||v>max)throw new Exception();return v;}catch(Exception x){e.setError("范围："+min+"–"+max);throw new IllegalArgumentException();}}
@@ -156,18 +156,37 @@ public class MainActivity extends Activity {
  }
  String stageStatus(WorkoutService.Snapshot s){return s.paused?"已暂停":s.current().prepare?"准备倒计时":s.current().rest?"休息中":"正在训练";}
  boolean landscape(){return getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;}
- void changeOrientation(){workoutOrientation=landscape()?ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;setRequestedOrientation(workoutOrientation);}
- void applyBars(boolean hide){
-  if(Build.VERSION.SDK_INT>=30){WindowInsetsController c=getWindow().getInsetsController();if(c!=null){if(hide){c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);c.hide(WindowInsets.Type.systemBars());}else c.show(WindowInsets.Type.systemBars());return;}}
-  getWindow().getDecorView().setSystemUiVisibility(hide?View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:0);
+ void changeOrientation(){
+  int desired=landscape()?ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+  try{setRequestedOrientation(desired);workoutOrientation=desired;orientationLocked=true;}
+  catch(RuntimeException|LinkageError e){android.util.Log.w("TrainingBeat","Orientation unavailable",e);toast("系统暂不允许旋转，请打开手机自动旋转");}
  }
- void applyWindow(boolean keepAwake,boolean hide){immersive=hide;if(keepAwake)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);applyBars(hide);}
+ void applyBars(boolean hide){
+  // Use minimum-SDK decor flags only. Skip this entirely on cold start.
+  try{
+   View decor=getWindow().getDecorView();
+   int mask=View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+   int mode=decor.getSystemUiVisibility();
+   decor.setSystemUiVisibility(hide?mode|mask:mode&~mask);
+  }catch(RuntimeException|LinkageError failure){android.util.Log.w("TrainingBeat","Immersive mode unavailable",failure);}
+ }
+ void applyWindow(boolean keepAwake,boolean hide){
+  if(!keepAwake&&!workoutWindow)return;
+  boolean changed=!workoutWindow||immersive!=hide;
+  workoutWindow=keepAwake;immersive=hide;
+  try{if(keepAwake)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
+  catch(RuntimeException|LinkageError failure){android.util.Log.w("TrainingBeat","Screen wake flag unavailable",failure);}
+  if(changed||!keepAwake)applyBars(hide);
+ }
+ void leaveWorkoutWindow(){
+  if(workoutWindow)applyWindow(false,false);
+  if(orientationLocked){orientationLocked=false;workoutOrientation=ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;try{setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);}catch(RuntimeException|LinkageError failure){android.util.Log.w("TrainingBeat","Restore orientation unavailable",failure);}}
+ }
  TextView compactButton(String label,int color,int fill,Runnable action){TextView b=button(label,color,fill,action);b.setTextSize(13);b.setMinHeight(dp(44));b.setPadding(dp(9),dp(6),dp(9),dp(6));return b;}
- void attachClockInsets(LinearLayout view){if(Build.VERSION.SDK_INT>=28){view.setOnApplyWindowInsetsListener((v,insets)->{DisplayCutout c=insets.getDisplayCutout();v.setPadding(dp(12)+(c==null?0:c.getSafeInsetLeft()),dp(8)+(c==null?0:c.getSafeInsetTop()),dp(12)+(c==null?0:c.getSafeInsetRight()),dp(8)+(c==null?0:c.getSafeInsetBottom()));return insets;});view.requestApplyInsets();}}
  void renderClock(WorkoutService.Snapshot s){
   prevStage=s.index;prevPaused=s.paused;prevFinish=s.finished;activePage=true;
   Models.Stage cur=s.current(),next=s.next();int accent=s.paused||cur.rest||cur.prepare?WARM:LIME;
-  LinearLayout clockRoot=vertical();clockRoot.setBackgroundColor(0xff080c0a);clockRoot.setPadding(dp(12),dp(8),dp(12),dp(8));setContentView(clockRoot);attachClockInsets(clockRoot);
+  LinearLayout clockRoot=vertical();clockRoot.setBackgroundColor(0xff080c0a);clockRoot.setPadding(dp(12),dp(8),dp(12),dp(8));setContentView(clockRoot);
   LinearLayout toolbar=horizontal();TextView status=text(stageStatus(s),15,accent,true);status.setSingleLine(true);weighted(toolbar,status,1);
   toolbar.addView(compactButton(landscape()?"竖屏":"横屏",WHITE,CARD,this::changeOrientation));spacer(toolbar,6);
   toolbar.addView(compactButton("动作详情",WHITE,CARD,()->{fullClock=false;render();}));spacer(toolbar,6);
@@ -190,7 +209,7 @@ public class MainActivity extends Activity {
   gap(clockRoot,8);LinearLayout controls=horizontal();TextView back=compactButton("上一项",s.index>1?WHITE:MUTED,CARD,()->command(WorkoutService.BACK));back.setEnabled(s.index>1);
   weighted(controls,back,1);spacer(controls,6);weighted(controls,compactButton(s.paused?"▶ 继续":"Ⅱ 暂停",BG,LIME,()->command(WorkoutService.PAUSE)),1.35f);spacer(controls,6);
   weighted(controls,compactButton("下一项",WHITE,CARD,()->command(WorkoutService.NEXT)),1);spacer(controls,6);weighted(controls,compactButton("结束",WARM,PANEL,this::confirmStop),0.8f);add(clockRoot,controls);
-  if(getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))setPictureInPictureParams(pipParams(s));
+  if(getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)){try{setPictureInPictureParams(pipParams(s));}catch(RuntimeException e){android.util.Log.w("TrainingBeat","Picture-in-picture unavailable",e);}}
  }
  LinearLayout clockHint(String label,Models.Stage s,boolean current){
   LinearLayout row=horizontal();row.setPadding(dp(8),dp(6),dp(8),dp(6));row.setBackground(rounded(current?CARD:PANEL,12));row.setMinimumHeight(dp(56));
