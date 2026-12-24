@@ -5,6 +5,8 @@
 ## 已有素材
 - [Marina 20分钟室内健走](marina-20min-walking/README.md)：68 段，20 个实际动作截图，20:15（全部 100 BPM；55 段 15 秒、13 段 30 秒）。
 
+- [Marina 30分钟健走 · 高抬腿加强](marina-30min-knee-walking/README.md)：88 段，30:00，全部 100 BPM；14 段高抬腿类动作，共 7 分钟。
+
 ## 发布格式（schemaVersion 1）
 - `index.json`：列表，每项提供 `id`、`name`、`description`、`seconds`、`moveCount`、`path`、`size`、`sha256` 和来源链接。
 - `index.sig`：使用训练节拍原 APK 签名证书对应的私钥，对 `index.json` 原始 UTF-8 字节做 SHA256withRSA 签名，以 Base64 保存。

@@ -11,6 +11,17 @@
       "sha256": "b627aec646beea5fad8c7df4be722b91de79b361413a8d7357342de98bd71604",
       "size": 37129,
       "source": "https://xhslink.com/o/8BAzeRBHPZf"
+    },
+    {
+      "id": "marina-30min-knee-walking",
+      "name": "Marina 30分钟健走 · 高抬腿加强",
+      "description": "30分钟站立有氧：100 BPM，增加原地高抬膝、侧向抬膝与抬膝展臂，穿插踏步及侧移。",
+      "seconds": 1800,
+      "moveCount": 88,
+      "path": "materials/marina-30min-knee-walking/plan.json",
+      "sha256": "253736fef94b9f31b4f754aa2e9238f05317c0e10e5b3a95612cc59b6ac14873",
+      "size": 47560,
+      "source": "https://xhslink.com/o/8BAzeRBHPZf"
     }
   ]
 }
