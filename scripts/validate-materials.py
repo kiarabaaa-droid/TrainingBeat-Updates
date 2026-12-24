@@ -24,11 +24,14 @@ def main():
   id=entry['id'];check(re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}',id) and id not in ids,'invalid or duplicate plan id');ids.add(id)
   check(string(entry['name'],120) and string(entry['description'],1000),'name/description');prefix='materials/'+id+'/'
   raw=verified(entry['path'],entry['size'],entry['sha256'],re.escape(prefix)+r'plan\.json',512*1024)
-  p=json.loads(raw);check(p['schemaVersion']==1 and p['id']==id and p['name']==entry['name'],'plan identity mismatch');check(bound(p['rounds'],1,50),'rounds'); moves=p['moves'];check(isinstance(moves,list) and 0<len(moves)<=200 and len(moves)==entry['moveCount'],'move count');time=0;images={};move_ids=set()
+  p=json.loads(raw);check(p['schemaVersion']==1 and p['id']==id and p['name']==entry['name'],'plan identity mismatch');check(bound(p['rounds'],1,50),'rounds'); moves=p['moves'];check(isinstance(moves,list) and 0<len(moves)<=200 and len(moves)==entry['moveCount'],'move count');time=0;source_time=0;images={};move_ids=set()
   for m in moves:
    check(string(m['id'],120) and m['id'] not in move_ids,'move id');move_ids.add(m['id']);check(string(m['name'],100) and isinstance(m['note'],str) and len(m['note'])<=1000,'move text')
    check(bound(m['seconds'],1,3600) and bound(m['rest'],0,3600) and bound(m['bpm'],0,240),'move timing');check(type(m['photo']) is bool,'photo mode')
-   if 'sourceStart' in m: check(m['sourceStart']==time and m['sourceEnd']==time+m['seconds'],'discontinuous source timeline')
+   # Source video timing is independent of customized training duration.
+   if 'sourceStart' in m or 'sourceEnd' in m:
+    check(bound(m.get('sourceStart'),0,86400) and bound(m.get('sourceEnd'),1,86400) and m['sourceStart']==source_time and m['sourceEnd']>source_time,'discontinuous source timeline')
+    source_time=m['sourceEnd']
    time+=m['seconds']+m['rest'];path=m.get('image','')
    if path:
     info=(m['imageSize'],m['imageSha256']);check(path not in images or images[path]==info,'image hash collision');images[path]=info

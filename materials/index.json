@@ -5,11 +5,11 @@
       "id": "marina-20min-walking",
       "name": "Marina 20分钟室内健走",
       "description": "低冲击站立有氧：踏步、扩胸、侧步、提膝、轻踢和绕臂交替。",
-      "seconds": 1227,
+      "seconds": 1215,
       "moveCount": 68,
       "path": "materials/marina-20min-walking/plan.json",
-      "sha256": "afc98d04b8dd92916061f51bda341db9cba2ba16874a811694379825542e42be",
-      "size": 36939,
+      "sha256": "b627aec646beea5fad8c7df4be722b91de79b361413a8d7357342de98bd71604",
+      "size": 37129,
       "source": "https://xhslink.com/o/8BAzeRBHPZf"
     }
   ]
