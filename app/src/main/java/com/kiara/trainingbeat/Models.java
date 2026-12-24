@@ -29,6 +29,11 @@ final class Models {
   private Stage(){name="准备开始";note="调整站姿，准备第一个动作";image="";seconds=PREPARE_SECONDS;bpm=0;round=0;move=0;rest=false;photo=false;prepare=true;}
  }
  static ArrayList<Stage> stages(Plan p){ArrayList<Stage> result=new ArrayList<>();if(!p.moves.isEmpty())result.add(new Stage());for(int r=0;r<p.rounds;r++)for(int m=0;m<p.moves.size();m++){Move a=p.moves.get(m);result.add(new Stage(a,r+1,m+1,false));if(a.rest>0 && !(r==p.rounds-1&&m==p.moves.size()-1))result.add(new Stage(a,r+1,m+1,true));}return result;}
+ /** The neighboring exercise, ignoring prep and rest intervals. */
+ static Stage neighboringAction(java.util.List<Stage> stages,int index,int direction){
+  if(direction!=1&&direction!=-1)throw new IllegalArgumentException("direction");
+  for(int n=index+direction;n>=0&&n<stages.size();n+=direction){Stage s=stages.get(n);if(!s.prepare&&!s.rest)return s;}return null;
+ }
  static int clamp(int x,int a,int b){return Math.min(b,Math.max(a,x));}
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("training",Context.MODE_PRIVATE);}
  static ArrayList<Plan> load(Context c){

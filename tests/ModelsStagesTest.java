@@ -14,6 +14,11 @@ public class ModelsStagesTest {
   check(prep.prepare&&prep.seconds==10&&prep.bpm==0&&!prep.photo,"silent 10-second prep");
   check(stages.get(1).name.equals("动作一")&&stages.get(1).round==1,"first actual movement");
   check(stages.get(2).image.equals("photo.jpg")&&stages.get(2).bpm==100,"preserve assets and BPM");
+  check(Models.neighboringAction(stages,0,-1)==null,"no action before prep");
+  check(Models.neighboringAction(stages,0,1)==stages.get(1),"prep shows first actual exercise");
+  check(Models.neighboringAction(stages,2,1)==stages.get(4),"next action skips rest");
+  check(Models.neighboringAction(stages,4,-1)==stages.get(2),"previous action skips rest");
+  check(Models.neighboringAction(stages,8,1)==null,"no exercise after final action");
   long[] durations=new long[stages.size()];int prepCount=0;long sum=0;
   for(int i=0;i<stages.size();i++){Models.Stage s=stages.get(i);if(s.prepare)prepCount++;durations[i]=s.seconds*1000L;sum+=s.seconds;}
   check(prepCount==1&&sum==p.seconds()+10,"prep occurs once before all rounds and is extra");
