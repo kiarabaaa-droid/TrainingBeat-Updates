@@ -11,8 +11,10 @@ public class WorkoutService extends Service {
  static final String CHANNEL="running"; static final int NOTIFY=782;
  static volatile Snapshot state=null;
  static class Snapshot {
-  final Models.Plan plan;final ArrayList<Models.Stage> stages; final int index;final long left;final long elapsed;final boolean paused,finished;final boolean music;
-  Snapshot(Models.Plan p,ArrayList<Models.Stage> s,TimerCore t,long now,boolean music){plan=p;stages=s;index=t.index;left=t.remaining(now);elapsed=t.elapsed(now);paused=t.paused;finished=t.finished;this.music=music;}
+  final Models.Plan plan;final ArrayList<Models.Stage> stages; final int index;final long left;final long elapsed,activeElapsed;final boolean paused,finished;final boolean music;
+  Snapshot(Models.Plan p,ArrayList<Models.Stage> s,TimerCore t,long now,boolean music){plan=p;stages=s;index=t.index;left=t.remaining(now);elapsed=t.elapsed(now);activeElapsed=t.trainingElapsed(now);paused=t.paused;finished=t.finished;this.music=music;}
+  long totalPlanSeconds(){return plan.seconds();}
+  long remainingPlanSeconds(){return (Math.max(0,totalPlanSeconds()*1000L-Math.max(0,elapsed-Models.PREPARE_SECONDS*1000L))+999)/1000;}
   Models.Stage current(){return stages.get(index);}
   Models.Stage next(){return index+1<stages.size()?stages.get(index+1):null;}
   Models.Stage previousAction(){return Models.neighboringAction(stages,index,-1);}

@@ -21,6 +21,16 @@ public class TimerCoreTest{
   check(jumps.countdownCue(9000)==1&&jumps.countdownCue(9001)==0);
   jumps.skip(9002);check(jumps.countdownCue(9002)==3);
   jumps.previous(9003);check(jumps.countdownCue(9003)==0&&jumps.countdownCue(16003)==3);
+  TimerCore active=new TimerCore(new long[]{10000,15000,30000},0);
+  check(active.trainingElapsed(8000)==0);
+  check(active.advance(10000)&&active.trainingElapsed(11500)==1500);
+  active.pause(12000);check(active.trainingElapsed(20000)==2000);
+  active.resume(20000);check(active.trainingElapsed(23000)==5000);
+  active.skip(23000);check(active.trainingElapsed(25000)==7000);
+  active.previous(25000);check(active.trainingElapsed(25000)==7000);
+  check(active.advance(40000)&&active.trainingElapsed(40000)==22000);
+  check(active.advance(70000)&&active.finished&&active.trainingElapsed(80000)==52000);
+  TimerCore skippedPrep=new TimerCore(new long[]{10000,5000},0);skippedPrep.skip(3000);check(skippedPrep.trainingElapsed(4000)==1000);
   System.out.println("TimerCore: all assertions passed");
  }
 }

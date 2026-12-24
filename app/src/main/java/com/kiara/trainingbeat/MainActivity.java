@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
  static final String DEFAULT_REPO="kiarabaaa-droid/TrainingBeat-Updates";
  static final int PICK=500, NOTIFY_PERMISSION=501; 
  ArrayList<Models.Plan> plans; Models.Plan selected; int page=0; boolean music=false;
- LinearLayout root,body,nav,workContent; ScrollView scroll; TextView timerText,subTimer,pauseButton; Ring ring; ClockFace clockFace;
+ LinearLayout root,body,nav,workContent; ScrollView scroll; TextView timerText,activeTimeText,totalRemainingText,pauseButton; Ring ring; ClockFace clockFace;
  boolean fullClock=true, immersive=false, workoutWindow=false, orientationLocked=false; int workoutOrientation=ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
  Handler ui=new Handler(Looper.getMainLooper()); int prevStage=-3; boolean prevPaused=false,prevFinish=false; boolean activePage=false;
  Models.Move editingMove; Models.Plan editingPlan; int editingIndex; TextView editPhotoLabel; ImageView editPreview; String pickedTemp="";
@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
   if(isInPictureInPictureMode()){renderPip();return;}
   WorkoutService.Snapshot snapshot=WorkoutService.state;
   boolean running=page==2&&snapshot!=null&&!snapshot.finished;
-  timerText=null;subTimer=null;ring=null;clockFace=null;workContent=null;
+  timerText=null;activeTimeText=null;totalRemainingText=null;ring=null;clockFace=null;workContent=null;
   if(running&&fullClock){
    try{renderClock(snapshot);applyWindow(true,true);return;}
    catch(RuntimeException|LinkageError failure){android.util.Log.w("TrainingBeat","Full clock unavailable, using normal workout",failure);fullClock=false;clockFace=null;toast("全屏模式暂不可用，继续普通计时");}
@@ -149,10 +149,23 @@ public class MainActivity extends Activity {
   if(timerText!=null&&!value.contentEquals(timerText.getText()))timerText.setText(value);
   if(clockFace!=null)clockFace.update(value);
   if(ring!=null){ring.left=s.left;ring.total=s.current().seconds*1000L;ring.invalidate();}
-  if(subTimer!=null&&!isInPictureInPictureMode()){String progress=progressLabel(s);if(!progress.contentEquals(subTimer.getText()))subTimer.setText(progress);}
+  if(activeTimeText!=null)updateStat(activeTimeText,Models.clock(s.activeElapsed/1000));
+  if(totalRemainingText!=null)updateStat(totalRemainingText,Models.clock(s.remainingPlanSeconds()));
  }
- String progressLabel(WorkoutService.Snapshot s){
-  return s.current().prepare?"准备时间不计入训练时长":"已训练 "+Models.clock(Math.max(0,s.elapsed-Models.PREPARE_SECONDS*1000L)/1000)+"  /  "+Models.clock(s.plan.seconds());
+ void updateStat(TextView view,String value){if(!value.contentEquals(view.getText()))view.setText(value);}
+ LinearLayout trainingStats(WorkoutService.Snapshot s){
+  LinearLayout stats=horizontal();stats.setGravity(Gravity.CENTER_VERTICAL);stats.setPadding(dp(6),dp(5),dp(6),dp(5));stats.setBackground(rounded(PANEL,12));
+  LinearLayout total=vertical(),done=vertical(),left=vertical();
+  TextView totalText=statValue(total,"计划总时长",Models.clock(s.totalPlanSeconds()),WHITE);
+  activeTimeText=statValue(done,"已运动",Models.clock(s.activeElapsed/1000),WHITE);
+  totalRemainingText=statValue(left,"计划剩余",Models.clock(s.remainingPlanSeconds()),LIME);
+  weighted(stats,total,1);weighted(stats,done,1);weighted(stats,left,1);return stats;
+ }
+ TextView statValue(LinearLayout parent,String label,String value,int color){
+  TextView tag=text(label,13,MUTED,true);tag.setGravity(Gravity.CENTER);add(parent,tag);
+  TextView t=text(value,26,color,true);t.setGravity(Gravity.CENTER);t.setSingleLine(true);t.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
+  try{t.setAutoSizeTextTypeUniformWithConfiguration(16,26,1,android.util.TypedValue.COMPLEX_UNIT_SP);}catch(RuntimeException|LinkageError ignored){}
+  parent.addView(t,new LinearLayout.LayoutParams(-1,dp(34)));return t;
  }
  String stageStatus(WorkoutService.Snapshot s){return s.paused?"已暂停":s.current().prepare?"准备倒计时":s.current().rest?"休息中":"正在训练";}
  boolean landscape(){return getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;}
@@ -185,56 +198,58 @@ public class MainActivity extends Activity {
  TextView compactButton(String label,int color,int fill,Runnable action){TextView b=button(label,color,fill,action);b.setTextSize(13);b.setMinHeight(dp(44));b.setPadding(dp(9),dp(6),dp(9),dp(6));return b;}
  void renderClock(WorkoutService.Snapshot s){
   prevStage=s.index;prevPaused=s.paused;prevFinish=s.finished;activePage=true;
-  Models.Stage cur=s.current(),previous=s.previousAction(),next=s.nextAction();int accent=s.paused||cur.rest||cur.prepare?WARM:LIME;
+  Models.Stage cur=s.current(),next=s.nextAction();int accent=s.paused||cur.rest||cur.prepare?WARM:LIME;
   LinearLayout clockRoot=vertical();clockRoot.setBackgroundColor(0xff080c0a);clockRoot.setPadding(dp(12),dp(8),dp(12),dp(8));setContentView(clockRoot);
   LinearLayout toolbar=horizontal();TextView status=text(stageStatus(s),15,accent,true);status.setSingleLine(true);weighted(toolbar,status,1);
   toolbar.addView(compactButton(landscape()?"竖屏":"横屏",WHITE,CARD,this::changeOrientation));spacer(toolbar,6);
   toolbar.addView(compactButton("动作详情",WHITE,CARD,()->{fullClock=false;render();}));spacer(toolbar,6);
   toolbar.addView(compactButton("小窗",LIME,CARD,this::pip));add(clockRoot,toolbar);
-  // Keep the current movement directly above the large clock, with actual
-  // previous and next exercises in large, separately labeled panels.
+  boolean wide=landscape();
   LinearLayout timerArea=vertical();timerArea.setGravity(Gravity.CENTER_HORIZONTAL);
-  TextView info=text(cur.prepare?"准备开始":cur.name,25,WHITE,true);
-  info.setMaxLines(2);info.setEllipsize(android.text.TextUtils.TruncateAt.END);info.setGravity(Gravity.CENTER);add(timerArea,info);
+  TextView info=largeActionName(cur.prepare?"准备开始":cur.name,wide?40:42,wide?56:76);
+  timerArea.addView(info,new LinearLayout.LayoutParams(-1,dp(wide?56:76)));
   TextView rhythm=text(cur.prepare?"10 秒准备":cur.rest?"休息":cur.bpm>0?cur.bpm+" BPM":"无节拍",15,accent,true);rhythm.setGravity(Gravity.CENTER);add(timerArea,rhythm);
   clockFace=new ClockFace(Models.clock((s.left+999)/1000),accent);timerArea.addView(clockFace,new LinearLayout.LayoutParams(-1,0,1));
-  subTimer=text(progressLabel(s),12,MUTED,false);subTimer.setGravity(Gravity.CENTER);add(timerArea,subTimer);
-  if(landscape()){
+  if(wide){
    LinearLayout middle=horizontal();middle.setGravity(Gravity.CENTER_VERTICAL);
-   int side=Math.max(100,Math.min(205,getResources().getConfiguration().screenWidthDp/5));
-   middle.addView(clockHint("上一个动作",previous,false,true),new LinearLayout.LayoutParams(dp(side),-1));spacer(middle,7);
-   middle.addView(timerArea,new LinearLayout.LayoutParams(0,-1,1));spacer(middle,7);
-   middle.addView(clockHint("下一个动作",next,true,true),new LinearLayout.LayoutParams(dp(side),-1));clockRoot.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
+   int side=Math.max(162,Math.min(340,getResources().getConfiguration().screenWidthDp*33/100));
+   middle.addView(timerArea,new LinearLayout.LayoutParams(0,-1,1));spacer(middle,10);
+   middle.addView(nextActionPanel(next,true),new LinearLayout.LayoutParams(dp(side),-1));
+   clockRoot.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
   }else{
-   clockRoot.addView(timerArea,new LinearLayout.LayoutParams(-1,0,1));gap(clockRoot,9);
-   LinearLayout hints=horizontal();hints.setGravity(Gravity.CENTER_VERTICAL);
-   boolean hasPhoto=(previous!=null&&previous.photo&&!previous.image.isEmpty())||(next!=null&&next.photo&&!next.image.isEmpty());
-   hints.addView(clockHint("上一个动作",previous,false,false),new LinearLayout.LayoutParams(0,-1,1));spacer(hints,8);
-   hints.addView(clockHint("下一个动作",next,true,false),new LinearLayout.LayoutParams(0,-1,1));clockRoot.addView(hints,new LinearLayout.LayoutParams(-1,dp(hasPhoto?182:132)));
+   clockRoot.addView(timerArea,new LinearLayout.LayoutParams(-1,0,1));gap(clockRoot,7);
+   clockRoot.addView(nextActionPanel(next,false),new LinearLayout.LayoutParams(-1,dp(122)));
   }
+  gap(clockRoot,7);add(clockRoot,trainingStats(s));
   gap(clockRoot,8);LinearLayout controls=horizontal();TextView back=compactButton("上一项",s.index>1?WHITE:MUTED,CARD,()->command(WorkoutService.BACK));back.setEnabled(s.index>1);
   weighted(controls,back,1);spacer(controls,6);weighted(controls,compactButton(s.paused?"▶ 继续":"Ⅱ 暂停",BG,LIME,()->command(WorkoutService.PAUSE)),1.35f);spacer(controls,6);
   weighted(controls,compactButton("下一项",WHITE,CARD,()->command(WorkoutService.NEXT)),1);spacer(controls,6);weighted(controls,compactButton("结束",WARM,PANEL,this::confirmStop),0.8f);add(clockRoot,controls);
   if(getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)){try{setPictureInPictureParams(pipParams(s));}catch(RuntimeException e){android.util.Log.w("TrainingBeat","Picture-in-picture unavailable",e);}}
  }
- LinearLayout clockHint(String label,Models.Stage s,boolean upcoming,boolean landscape){
-  // No tiny thumbnails sharing the text column. Centered names get all the
-  // panel width, with images above them when present.
-  LinearLayout panel=vertical();panel.setGravity(Gravity.CENTER);
-  panel.setPadding(dp(7),dp(8),dp(7),dp(8));panel.setBackground(rounded(upcoming?CARD:PANEL,14));
-  TextView tag=text(label,14,upcoming?LIME:MUTED,true);tag.setGravity(Gravity.CENTER);add(panel,tag);
-  if(s!=null&&s.photo&&!s.image.isEmpty()){
-   gap(panel,5);int size=landscape?48:40;
-   panel.addView(thumbnail(s.image,true,"",size),new LinearLayout.LayoutParams(dp(size),dp(size)));
-  }
-  gap(panel,5);
-  TextView name=text(s==null?(upcoming?"训练完成":"暂无"):s.name,landscape?24:25,WHITE,true);
-  name.setGravity(Gravity.CENTER);name.setMaxLines(4);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-  name.setContentDescription(label+"："+(s==null?(upcoming?"训练完成":"暂无"):s.name));
-  // Uniform autosizing for long custom action titles, 20sp minimum.
-  try{name.setAutoSizeTextTypeUniformWithConfiguration(20,landscape?26:27,1,android.util.TypedValue.COMPLEX_UNIT_SP);}
+ TextView largeActionName(String value,int max,int height){
+  TextView t=text(value,max,WHITE,true);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+  t.setGravity(Gravity.CENTER);t.setMaxLines(3);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  t.setIncludeFontPadding(false);
+  try{t.setAutoSizeTextTypeUniformWithConfiguration(24,max,1,android.util.TypedValue.COMPLEX_UNIT_SP);}
   catch(RuntimeException|LinkageError ignored){}
-  panel.addView(name,new LinearLayout.LayoutParams(-1,dp(landscape?108:92)));return panel;
+  return t;
+ }
+ LinearLayout nextActionPanel(Models.Stage s,boolean wide){
+  LinearLayout panel=wide?vertical():horizontal();panel.setGravity(Gravity.CENTER);panel.setPadding(dp(9),dp(7),dp(9),dp(7));panel.setBackground(rounded(CARD,16));
+  boolean photo=s!=null&&s.photo&&!s.image.isEmpty();
+  if(!wide&&photo){panel.addView(thumbnail(s.image,true,"",64),new LinearLayout.LayoutParams(dp(64),dp(64)));spacer(panel,10);}
+  LinearLayout words=vertical();words.setGravity(Gravity.CENTER);
+  TextView label=text("下一个动作",17,LIME,true);label.setGravity(Gravity.CENTER);add(words,label);
+  if(wide&&photo){gap(words,4);words.addView(thumbnail(s.image,true,"",48),new LinearLayout.LayoutParams(dp(48),dp(48)));}
+  TextView name=largeActionName(s==null?"训练完成":s.name,40,wide?90:78);
+  name.setContentDescription("下一个动作："+(s==null?"训练完成":s.name));
+  if(wide){
+   words.addView(name,new LinearLayout.LayoutParams(-1,0,1));
+   panel.addView(words,new LinearLayout.LayoutParams(-1,-1));
+  }else{
+   words.addView(name,new LinearLayout.LayoutParams(-1,dp(78)));
+   panel.addView(words,new LinearLayout.LayoutParams(0,-1,1));
+  }return panel;
  }
  class ClockFace extends View{
   final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final Rect bounds=new Rect();String value;final int color;
@@ -243,23 +258,23 @@ public class MainActivity extends Activity {
   @Override protected void onDraw(Canvas c){super.onDraw(c);float width=Math.max(1,getWidth()-dp(4)),height=Math.max(1,getHeight()-dp(8));p.setTextSize(100);p.getTextBounds("88:88",0,5,bounds);float size=100*Math.min(width/Math.max(1,p.measureText("88:88")),height/Math.max(1,bounds.height()));p.setTextSize(size);p.getTextBounds("88:88",0,5,bounds);p.setColor(color);c.drawText(value,getWidth()/2f,getHeight()/2f-(bounds.top+bounds.bottom)/2f,p);}
  }
  void buildWorkoutState(WorkoutService.Snapshot s){
-  if(workContent==null)return;workContent.removeAllViews();timerText=null;subTimer=null;ring=null;prevStage=s.index;prevPaused=s.paused;prevFinish=s.finished;
-  if(s.finished){LinearLayout done=card(CARD);add(done,text("✓",45,LIME,true));gap(done,8);add(done,text("训练完成！",32,WHITE,true));desc(done,s.plan.name+" · "+Models.clock(Math.max(0,s.elapsed-Models.PREPARE_SECONDS*1000L)/1000));gap(done,16);add(done,button("返回首页",BG,LIME,()->{WorkoutService.state=null;getSystemService(NotificationManager.class).cancel(WorkoutService.NOTIFY);setPage(0);}));add(workContent,done);return;}
+  if(workContent==null)return;workContent.removeAllViews();timerText=null;activeTimeText=null;totalRemainingText=null;ring=null;prevStage=s.index;prevPaused=s.paused;prevFinish=s.finished;
+  if(s.finished){LinearLayout done=card(CARD);add(done,text("✓",45,LIME,true));gap(done,8);add(done,text("训练完成！",32,WHITE,true));desc(done,s.plan.name+" · "+Models.clock(s.activeElapsed/1000));gap(done,16);add(done,button("返回首页",BG,LIME,()->{WorkoutService.state=null;getSystemService(NotificationManager.class).cancel(WorkoutService.NOTIFY);setPage(0);}));add(workContent,done);return;}
   Models.Stage current=s.current(), next=s.nextAction();
   LinearLayout head=horizontal();weighted(head,text(s.plan.name,21,WHITE,true),1);head.addView(text(current.prepare?"准备":"第 "+current.round+"/"+s.plan.rounds+" 轮",13,LIME,true));add(workContent,head);gap(workContent,6);LinearLayout modes=horizontal();weighted(modes,button("全屏时钟",BG,LIME,()->{fullClock=true;render();}),1);spacer(modes,8);weighted(modes,button(landscape()?"竖屏":"横屏",WHITE,CARD,this::changeOrientation),1);add(workContent,modes);gap(workContent,10);
   LinearLayout timerPanel=card(PANEL);timerPanel.setPadding(dp(14),dp(12),dp(14),dp(12));LinearLayout labels=horizontal();weighted(labels,text(stageStatus(s),14,s.paused?WARM:LIME,true),1);labels.addView(text((s.music?"♫ 音乐":"◉ 追剧"),13,MUTED,true));add(timerPanel,labels);
   FrameLayout timerFrame=new FrameLayout(this);ring=new Ring();ring.left=s.left;ring.total=current.seconds*1000L;ring.rest=current.rest||current.prepare;timerFrame.addView(ring,new FrameLayout.LayoutParams(-1,-1));
   LinearLayout t=vertical();t.setGravity(Gravity.CENTER);timerText=text(Models.clock((s.left+999)/1000),54,WHITE,true);timerText.setGravity(Gravity.CENTER);timerText.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));add(t,timerText);
   TextView bpm=text(current.bpm>0?current.bpm+" BPM":current.prepare?"准备第一个动作":current.rest?"放松":"无节拍",15,MUTED,true);bpm.setGravity(Gravity.CENTER);add(t,bpm);timerFrame.addView(t,new FrameLayout.LayoutParams(-1,-1));timerPanel.addView(timerFrame,new LinearLayout.LayoutParams(-1,dp(178)));
-  subTimer=text(progressLabel(s),13,MUTED,false);subTimer.setGravity(Gravity.CENTER);add(timerPanel,subTimer);gap(timerPanel,10);
+  add(timerPanel,trainingStats(s));gap(timerPanel,10);
   LinearLayout controls=horizontal();TextView previous=button("上一项",s.index>1?WHITE:MUTED,CARD,()->command(WorkoutService.BACK));previous.setEnabled(s.index>1);weighted(controls,previous,1);spacer(controls,8);pauseButton=button(s.paused?"▶ 继续":"Ⅱ 暂停",BG,LIME,()->command(WorkoutService.PAUSE));weighted(controls,pauseButton,1.5f);spacer(controls,8);weighted(controls,button("下一项",WHITE,CARD,()->command(WorkoutService.NEXT)),1);add(timerPanel,controls);add(workContent,timerPanel);gap(workContent,12);
-  stageCard(workContent,"当前动作",current,true);gap(workContent,9);stageCard(workContent,"上一个动作",s.previousAction(),false);gap(workContent,9);stageCard(workContent,"下一个动作",next,false);gap(workContent,12);
+  stageCard(workContent,"当前动作",current,true);gap(workContent,9);stageCard(workContent,"下一个动作",next,false);gap(workContent,12);
   LinearLayout options=horizontal();weighted(options,button("▣  追剧小窗",LIME,CARD,this::pip),1.3f);spacer(options,9);if(s.music){weighted(options,button("♫ 网易云",WHITE,0xff4c2528,this::openMusic),1);spacer(options,9);}weighted(options,button("结束",WARM,PANEL,this::confirmStop),1);add(workContent,options);gap(workContent,8);
   desc(workContent,"切到视频 App 后，计时和声音会继续；音量由媒体音量控制。");
   if(Build.VERSION.SDK_INT>=26&&getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))setPictureInPictureParams(pipParams(s));
  }
  void stageCard(LinearLayout out,String label,Models.Stage s,boolean current){
-  LinearLayout c=card(current?CARD:PANEL);c.setPadding(dp(13),dp(12),dp(13),dp(12));LinearLayout row=horizontal();if(s!=null&&s.photo&&!s.image.isEmpty()){row.addView(thumbnail(s.image,true,"",80),new LinearLayout.LayoutParams(dp(80),dp(80)));spacer(row,12);}LinearLayout words=vertical();add(words,text(label,current?13:12,current?LIME:MUTED,true));add(words,text(s==null?("上一个动作".equals(label)?"暂无":"训练完成"):s.name,current?22:19,WHITE,true));if(s!=null){String detail=s.note.isEmpty()?Models.clock(s.seconds):s.note+"  ·  "+Models.clock(s.seconds);desc(words,detail);}weighted(row,words,1);add(c,row);add(out,c);
+  LinearLayout c=card(current?CARD:PANEL);c.setPadding(dp(13),dp(12),dp(13),dp(12));LinearLayout row=horizontal();if(s!=null&&s.photo&&!s.image.isEmpty()){row.addView(thumbnail(s.image,true,"",80),new LinearLayout.LayoutParams(dp(80),dp(80)));spacer(row,12);}LinearLayout words=vertical();add(words,text(label,current?13:12,current?LIME:MUTED,true));add(words,text(s==null?"训练完成":s.name,current?32:30,WHITE,true));if(s!=null){String detail=s.note.isEmpty()?Models.clock(s.seconds):s.note+"  ·  "+Models.clock(s.seconds);desc(words,detail);}weighted(row,words,1);add(c,row);add(out,c);
  }
  class Ring extends View{Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);long left,total=1;boolean rest;Ring(){super(MainActivity.this);}protected void onDraw(Canvas c){super.onDraw(c);float r=Math.min(getWidth(),getHeight())/2f-dp(8),x=getWidth()/2f,y=getHeight()/2f;RectF b=new RectF(x-r,y-r,x+r,y+r);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(7));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(LINE);c.drawOval(b,p);p.setColor(rest?WARM:LIME);c.drawArc(b,-90,360f*Math.max(0,Math.min(1,(float)left/Math.max(1,total))),false,p);}}
  void confirmStop(){new AlertDialog.Builder(this).setTitle("结束本次训练？").setMessage("当前计时将停止。训练计划仍会保存。").setNegativeButton("继续训练",null).setPositiveButton("结束",(d,w)->{command(WorkoutService.STOP);page=0;render();}).show();}
@@ -271,7 +286,7 @@ public class MainActivity extends Activity {
  void pip(){WorkoutService.Snapshot s=WorkoutService.state;if(s==null||s.finished)return;if(!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)){toast("本机不支持小窗，可用通知栏继续计时");return;}try{enterPictureInPictureMode(pipParams(s));}catch(Exception e){toast("请在系统设置允许画中画，或用通知栏");}}
  @Override public void onPictureInPictureModeChanged(boolean in,Configuration config){super.onPictureInPictureModeChanged(in,config);if(in)renderPip();else{page=2;render();}}
  void renderPip(){
-  applyWindow(false,false);clockFace=null;WorkoutService.Snapshot s=WorkoutService.state;LinearLayout v=vertical();v.setBackgroundColor(BG);v.setPadding(dp(6),dp(3),dp(6),dp(3));setContentView(v);activePage=true;ring=null;subTimer=null;timerText=null;
+  applyWindow(false,false);clockFace=null;WorkoutService.Snapshot s=WorkoutService.state;LinearLayout v=vertical();v.setBackgroundColor(BG);v.setPadding(dp(6),dp(3),dp(6),dp(3));setContentView(v);activePage=true;ring=null;activeTimeText=null;totalRemainingText=null;timerText=null;
   if(s==null||s.finished){prevStage=s==null?-1:s.index;prevPaused=s!=null&&s.paused;prevFinish=s!=null&&s.finished;TextView t=text(s==null?"训练已结束":"训练完成",26,LIME,true);t.setGravity(Gravity.CENTER);v.addView(t,new LinearLayout.LayoutParams(-1,-1));return;}
   prevStage=s.index;prevPaused=s.paused;prevFinish=s.finished;Models.Stage cur=s.current(),next=s.next();
   LinearLayout top=horizontal();TextView stage=text(stageStatus(s),11,LIME,true);weighted(top,stage,1);TextView label=text(cur.bpm>0?cur.bpm+" BPM":"",10,MUTED,false);top.addView(label);add(v,top);
