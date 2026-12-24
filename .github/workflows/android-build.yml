@@ -1,0 +1,44 @@
+name: Validate materials and build unsigned Android APK
+on:
+  push:
+    paths:
+      - 'app/**'
+      - 'scripts/build-unsigned.sh'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate data and timer logic
+        run: |
+          python3 scripts/validate-materials.py
+          javac -d /tmp/training-test app/src/main/java/com/kiara/trainingbeat/TimerCore.java tests/TimerCoreTest.java
+          java -cp /tmp/training-test com.kiara.trainingbeat.TimerCoreTest
+      - name: Compile Android APK, without signing credentials
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_BUILD_TOOLS/aapt2" ]]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          scripts/build-unsigned.sh
+          "$ANDROID_BUILD_TOOLS/aapt2" dump badging build/aligned.apk | head -15
+          mkdir -p unsigned-release
+          cp build/aligned.apk unsigned-release/TrainingBeat-unsigned.apk
+          cp "$ANDROID_BUILD_TOOLS/lib/apksigner.jar" unsigned-release/apksigner.jar
+          sha256sum unsigned-release/* > unsigned-release/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trainingbeat-unsigned
+          path: unsigned-release/
+          retention-days: 7

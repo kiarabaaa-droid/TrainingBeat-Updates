@@ -28,13 +28,14 @@ public class MainActivity extends Activity {
  Models.Move editingMove; Models.Plan editingPlan; int editingIndex; TextView editPhotoLabel; ImageView editPreview; String pickedTemp="";
  MediaPlayer previewPlayer;
  AppUpdater updater;
+ MaterialBrowser materialBrowser;
  final Runnable refresh=new Runnable(){public void run(){if(activePage||isInPictureInPictureMode())refreshWorkout();ui.postDelayed(this,100);}};
- @Override public void onCreate(Bundle saved){super.onCreate(saved);updater=new AppUpdater(this);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);plans=Models.load(this);selectSaved();music=Models.prefs(this).getBoolean("music",false);if(WorkoutService.state!=null&&!WorkoutService.state.finished){page=2;}render();ui.post(refresh);}
+ @Override public void onCreate(Bundle saved){super.onCreate(saved);updater=new AppUpdater(this);materialBrowser=new MaterialBrowser(this);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);plans=Models.load(this);selectSaved();music=Models.prefs(this).getBoolean("music",false);if(WorkoutService.state!=null&&!WorkoutService.state.finished){page=2;}render();ui.post(refresh);}
  void selectSaved(){selected=null;String id=Models.prefs(this).getString("selected","");for(Models.Plan p:plans)if(p.id.equals(id))selected=p;if(selected==null&&!plans.isEmpty())selected=plans.get(0);}
  void persist(){Models.save(this,plans);Models.prefs(this).edit().putString("selected",selected==null?"":selected.id).apply();}
  @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);if(i.getBooleanExtra("training",false)){page=2;render();}}
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.resume();}
- @Override protected void onDestroy(){if(updater!=null)updater.destroy();ui.removeCallbacksAndMessages(null);if(previewPlayer!=null)previewPlayer.release();super.onDestroy();}
+ @Override protected void onDestroy(){if(updater!=null)updater.destroy();if(materialBrowser!=null)materialBrowser.destroy();ui.removeCallbacksAndMessages(null);if(previewPlayer!=null)previewPlayer.release();super.onDestroy();}
  int dp(float x){return (int)(getResources().getDisplayMetrics().density*x+0.5f);}
  LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
  LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
@@ -79,7 +80,7 @@ public class MainActivity extends Activity {
  void metric(LinearLayout l,String val,String name){LinearLayout v=vertical();add(v,text(val,24,WHITE,true));add(v,text(name,12,MUTED,false));weighted(l,v,1);}
  LinearLayout modeCard(boolean value,String name,String hint){LinearLayout l=card(value==music?0xff354b37:PANEL);l.setBackground(border(value==music?0xff354b37:PANEL,19,value==music?LIME:LINE));add(l,text(value?"♫":"◉",23,value==music?LIME:MUTED,true));gap(l,6);add(l,text(name,17,WHITE,true));add(l,text(hint,12,MUTED,false));l.setOnClickListener(v->{music=value;Models.prefs(this).edit().putBoolean("music",music).apply();render();});return l;}
  void planPage(){
-  rowTitle(body,"训练计划","+ 新计划",()->planDialog(null));gap(body,10);
+  rowTitle(body,"训练计划","+ 新计划",()->planDialog(null));gap(body,8);add(body,button("在线素材库  ·  浏览 / 导入",LIME,CARD,()->materialBrowser.open()));gap(body,12);
   if(plans.isEmpty()){desc(body,"还没有计划，点击新计划开始。");return;}
   for(Models.Plan p:plans){LinearLayout row=horizontal();row.setPadding(dp(14),dp(10),dp(12),dp(10));row.setBackground(border(p==selected?0xff354b37:PANEL,16,p==selected?LIME:LINE));LinearLayout info=vertical();add(info,text(p.name,18,WHITE,true));desc(info,p.moves.size()+" 个动作 · "+Models.clock(p.seconds())+" · "+p.rounds+" 轮");weighted(row,info,1);row.addView(button("编辑",LIME,CARD,()->planDialog(p)));row.setOnClickListener(v->{selected=p;persist();render();});add(body,row);gap(body,8);}
   if(selected==null)return;gap(body,8);rowTitle(body,selected.name+" · 动作","+ 动作",()->editMove(selected,-1));gap(body,8);
